@@ -10,6 +10,7 @@ Uma biblioteca interativa com **101 filmes**: as indicações que a Marcelle man
 - **Ordenar** por mais recentes, título A–Z ou ano
 - Marcar **🍿 Quero assistir** / **✅ Já assisti**, avaliar com **estrelas** e deixar **anotações**
 - **🎲 Sortear um filme** entre os não assistidos (respeitando os filtros ativos) — pra decidir a noite de cinema sem discussão
+- **🔗 Compartilhar marcações**: gera um link com seu status/estrelas/anotações e filmes manuais codificados na URL (`#dados=…`) para enviar a outra pessoa ou aparelho; quem abre escolhe **mesclar** (união; em conflito vale o importado) ou **substituir**. Também dá para **exportar/importar um JSON** com as marcações
 - Tocar num filme pra ver detalhes, notas e o link do post original no Instagram
 - **Capas nos cards e nos detalhes** (proporção de pôster 2:3), com fallback elegante quando não há capa
 
@@ -33,6 +34,7 @@ O site inteiro é o `index.html` (HTML + CSS + JS inline, dados embutidos). O `b
 
 Os filmes que você adiciona pelo botão **＋ Adicionar filme**, assim como suas marcações ("quero assistir" / "já assisti"), avaliações e anotações, ficam salvos **apenas no `localStorage` do navegador** onde você usa o site. Isso significa que:
 
-- Elas **não sincronizam** entre aparelhos (celular × computador) nem entre pessoas (você × Marcelle) — cada navegador tem a sua própria cópia.
-- Limpar os dados do navegador apaga as marcações **e os filmes adicionados manualmente**.
-- Ninguém mais vê seus filmes manuais nem suas anotações, mesmo com o site público — eles nunca saem do seu aparelho. Ou seja: um filme que você adicionar no seu celular **não aparece** no aparelho da Marcelle (e vice-versa).
+- Elas **não sincronizam sozinhas** entre aparelhos (celular × computador) nem entre pessoas (você × Marcelle) — cada navegador tem a sua própria cópia.
+- Para levar suas marcações a outro aparelho/pessoa, use o botão **🔗 Compartilhar marcações**: ele gera um link do próprio site com as marcações codificadas no hash da URL (`#dados=…`), pronto para copiar ou compartilhar. Quem abrir o link pode **mesclar** com as marcações dela (união; em conflito, vale a importada) ou **substituir** as dela. Se o link ficar grande demais (muitas anotações/manuais), o app avisa e sugere **Exportar JSON** e enviar o arquivo — a outra pessoa importa pelo mesmo botão.
+- Limpar os dados do navegador apaga as marcações **e os filmes adicionados manualmente** (exportar o JSON serve como backup).
+- Ninguém mais vê seus filmes manuais nem suas anotações, mesmo com o site público — eles só saem do seu aparelho se você enviar o link/arquivo de compartilhamento. Ou seja: um filme que você adicionar no seu celular **não aparece** no aparelho da Marcelle até você compartilhar.

@@ -114,7 +114,7 @@ header.hero{text-align:center;padding:28px 8px 10px}
   padding:7px 16px;font-size:.92rem;color:var(--muted)}
 .counter b{color:var(--text);font-size:1.05rem}
 .counter.want b{color:var(--accent)} .counter.seen b{color:var(--ok)}
-".controls{background:rgba(23,19,31,.72);border:1px solid var(--line);
+.controls{background:rgba(23,19,31,.72);border:1px solid var(--line);
   border-radius:var(--radius);padding:10px;margin:14px 0 8px}
 .controls .row{display:flex;gap:8px}
 .controls input[type=search]{flex:1 1 auto;min-width:0;width:100%}
@@ -234,6 +234,9 @@ footer{color:var(--muted);text-align:center;font-size:.85rem;margin-top:36px}
       <button class="add" id="btn-add" type="button" aria-label="Adicionar filme">＋ Adicionar</button>
       <button class="primary" id="btn-sortear" type="button" aria-label="Sortear um filme">🎲 Sortear</button>
     </div>
+    <div class="row actions-row">
+      <button class="ghost" id="btn-compartilhar" type="button">🔗 Compartilhar marcações</button>
+    </div>
     <div class="filters-panel" id="filters-panel" hidden>
       <div class="filters-head">
         <h2>⚙️ Filtros</h2>
@@ -289,7 +292,7 @@ footer{color:var(--muted);text-align:center;font-size:.85rem;margin-top:36px}
 
   <footer>
     Coleta parcial: chat lido de 23/06/2025 a 26/12/2026 e 534 de 671 salvos entregues pelo Instagram — a biblioteca pode ser atualizada com uma nova coleta.<br>
-    Filmes adicionados manualmente, status, estrelas e anotações ficam salvos só neste navegador (localStorage) — não sincronizam entre aparelhos ou pessoas.
+    Filmes adicionados manualmente, status, estrelas e anotações ficam salvos só neste navegador (localStorage). Para mandar suas marcações para outra pessoa ou aparelho, use o botão <b>🔗 Compartilhar marcações</b> e envie o link gerado.
   </footer>
 </div>
 
@@ -591,7 +594,7 @@ function openManualForm(existing){
   openSheet(
     '<button class="close" type="button" data-close aria-label="Fechar">✕</button>' +
     "<h2>" + (existing ? "✏️ Editar filme" : "＋ Adicionar filme") + "</h2>" +
-    '<p class="form-note">Filmes manuais ficam salvos só neste navegador (localStorage), sem sincronizar entre aparelhos ou pessoas.</p>' +
+    '<p class="form-note">Filmes manuais ficam salvos só neste navegador (localStorage). Para enviar para outra pessoa, use o botão 🔗 Compartilhar marcações.</p>' +
     '<label for="mf-title">Título *</label>' +
     '<input id="mf-title" type="text" required placeholder="Ex.: Duna: Parte Dois" value="' + esc(m.title || "") + '">' +
     '<label for="mf-year">Ano</label>' +
@@ -713,6 +716,262 @@ function sortear(){
   }, 90);
 }
 
+/* ---------- compartilhar / sincronizar marcações ----------
+   Sem backend: o estado pessoal (status/estrelas/anotações) e os filmes
+   manuais são codificados num JSON compacto e vão no hash da URL
+   (#dados=<base64url>), ou num arquivo JSON exportado/importado.
+   Formato v1: {"v":1,"s":{"<id>":["w"|"s",estrelas,"anotação"]},
+                "m":[{"i":id,"t":título,"y":ano,"g":gênero,"w":onde,
+                      "l":link,"p":capa,"n":notas,"d":data}]}
+   Campos vazios são omitidos. */
+const SHARE_LIMIT = 1800;
+function compactManual(m){
+  const o = { i: m.id, t: m.title };
+  if (m.year) o.y = m.year;
+  if (m.genre) o.g = m.genre;
+  if (m.where_to_watch) o.w = m.where_to_watch;
+  if (m.instagram_url) o.l = m.instagram_url;
+  if (m.poster_url) o.p = m.poster_url;
+  if (m.notes) o.n = m.notes;
+  if (m.date) o.d = m.date;
+  return o;
+}
+function buildSharePayload(){
+  const s = {};
+  Object.keys(state).forEach(id => {
+    const st = state[id] || {};
+    if (!st.status && !st.rating && !st.note) return;
+    const arr = [st.status === "seen" ? "s" : st.status === "want" ? "w" : ""];
+    if (st.rating || st.note) arr.push(st.rating || 0);
+    if (st.note) arr.push(st.note);
+    s[id] = arr;
+  });
+  return { v: 1, s: s, m: manualMovies.map(compactManual) };
+}
+function payloadCounts(p){
+  return { marked: Object.keys(p.s || {}).length, manual: (p.m || []).length };
+}
+function encodePayload(p){
+  const json = JSON.stringify(p);
+  return btoa(unescape(encodeURIComponent(json)))
+    .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+function decodePayload(text){
+  const b64 = String(text || "").replace(/-/g, "+").replace(/_/g, "/");
+  const json = decodeURIComponent(escape(atob(b64)));
+  return sanitizePayload(JSON.parse(json));
+}
+function sanitizePayload(p){
+  if (!p || typeof p !== "object" || p.v !== 1) throw new Error("formato");
+  const s = {};
+  if (p.s && typeof p.s === "object"){
+    Object.keys(p.s).slice(0, 2000).forEach(id => {
+      const raw = p.s[id];
+      if (typeof id !== "string" || id.length > 200) return;
+      /* aceita o formato compacto ["w",5,"nota"] e o interno {status,rating,note} */
+      const arr = Array.isArray(raw) ? raw
+        : (raw && typeof raw === "object")
+          ? [raw.status === "seen" ? "s" : raw.status === "want" ? "w" : "",
+             raw.rating, raw.note]
+          : null;
+      if (!arr) return;
+      const entry = {};
+      if (arr[0] === "w") entry.status = "want";
+      else if (arr[0] === "s") entry.status = "seen";
+      const rating = Number(arr[1]);
+      if (Number.isInteger(rating) && rating >= 1 && rating <= 5) entry.rating = rating;
+      if (typeof arr[2] === "string" && arr[2].trim()) entry.note = arr[2].slice(0, 2000);
+      if (entry.status || entry.rating || entry.note) s[id] = entry;
+    });
+  }
+  const m = [];
+  if (Array.isArray(p.m)){
+    p.m.slice(0, 500).forEach(x0 => {
+      if (!x0 || typeof x0 !== "object") return;
+      /* aceita o formato compacto {i,t,y,…} e o interno {id,title,year,…} */
+      const x = (typeof x0.t === "string") ? x0 : {
+        i: x0.id, t: x0.title, y: x0.year, g: x0.genre, w: x0.where_to_watch,
+        l: x0.instagram_url, p: x0.poster_url, n: x0.notes, d: x0.date,
+      };
+      if (typeof x.t !== "string" || !x.t.trim()) return;
+      const str = (v, max) => (typeof v === "string" && v.trim()) ? v.trim().slice(0, max || 500) : null;
+      const year = Number(x.y);
+      const link = str(x.l, 2000), poster = str(x.p, 2000);
+      const date = str(x.d, 40) || new Date().toISOString();
+      m.push({
+        id: (typeof x.i === "string" && x.i && x.i.length <= 200)
+          ? x.i : "manual-" + Math.random().toString(36).slice(2, 10),
+        title: x.t.trim().slice(0, 300), title_confidence: "alta",
+        year: (Number.isInteger(year) && year >= 1888 && year <= 2100) ? year : null,
+        genre: str(x.g, 200), where_to_watch: str(x.w, 200),
+        instagram_url: link, instagram_urls: link ? [link] : [],
+        poster_url: poster,
+        author_username: null, author_usernames: [],
+        date: date, dates: [date],
+        notes: str(x.n, 2000), sources: ["manual"],
+      });
+    });
+  }
+  return { v: 1, s: s, m: m };
+}
+function applyPayload(p, mode){
+  /* mode "merge": união; em conflito vale o importado (campo a campo).
+     mode "replace": as marcações/manuais locais são trocados pelos importados. */
+  const imported = sanitizePayload(p);
+  if (mode === "replace"){
+    manualMovies = imported.m;
+    const known = new Set(BASE_MOVIES.concat(manualMovies).map(x => x.id));
+    state = {};
+    Object.keys(imported.s).forEach(id => { if (known.has(id)) state[id] = imported.s[id]; });
+  } else {
+    imported.m.forEach(mv => {
+      const idx = manualMovies.findIndex(x => x.id === mv.id);
+      if (idx >= 0) manualMovies[idx] = mv; else manualMovies.push(mv);
+    });
+    Object.keys(imported.s).forEach(id => {
+      state[id] = Object.assign({}, state[id], imported.s[id]);
+    });
+  }
+  saveState();
+  saveManual();
+  fillFilterOptions();
+  render();
+}
+function shareLink(){
+  return location.href.split("#")[0] + "#dados=" + encodePayload(buildSharePayload());
+}
+function clearHash(){
+  try { history.replaceState(null, "", location.pathname + location.search); }
+  catch (e) { location.hash = ""; }
+}
+function openShare(){
+  const payload = buildSharePayload();
+  const counts = payloadCounts(payload);
+  const link = shareLink();
+  const tooBig = link.length > SHARE_LIMIT;
+  openSheet(
+    '<button class="close" type="button" data-close aria-label="Fechar">✕</button>' +
+    "<h2>🔗 Compartilhar marcações</h2>" +
+    '<p class="form-note">Suas marcações ficam só neste navegador. Este link leva ' +
+      "<b>" + counts.marked + " filme(s) marcado(s)</b> (status, estrelas e anotações) e " +
+      "<b>" + counts.manual + " filme(s) manual(is)</b> para quem abrir — a pessoa escolhe " +
+      "mesclar com as marcações dela ou substituir. Quem recebe não altera as suas.</p>" +
+    '<label for="share-link">Link com suas marcações</label>' +
+    '<input id="share-link" type="text" readonly value="' + esc(link) + '">' +
+    (tooBig
+      ? '<p class="form-note">⚠️ O link ficou grande (' + link.length +
+        " caracteres) e alguns apps podem cortá-lo. Prefira <b>Exportar JSON</b> e enviar o arquivo.</p>"
+      : "") +
+    '<p class="form-note" id="share-feedback" aria-live="polite"></p>' +
+    '<div class="actions">' +
+      '<button type="button" class="primary" id="btn-copy-link">📋 Copiar link</button>' +
+      (navigator.share
+        ? '<button type="button" id="btn-native-share">Compartilhar…</button>' : "") +
+    "</div>" +
+    '<div class="actions">' +
+      '<button type="button" id="btn-export">⬇️ Exportar JSON</button>' +
+      '<button type="button" id="btn-import">⬆️ Importar JSON</button>' +
+    "</div>" +
+    '<input type="file" id="import-file" accept="application/json,.json" hidden>' +
+    '<p class="form-note">Ao importar, <b>mesclar</b> mantém as marcações dos dois lados ' +
+      "(em conflito, vale a importada); <b>substituir</b> troca tudo pelas importadas.</p>"
+  );
+  const feedback = (msg) => { const el = $("#share-feedback"); if (el) el.textContent = msg; };
+  $("#btn-copy-link").addEventListener("click", async () => {
+    const input = $("#share-link");
+    try {
+      await navigator.clipboard.writeText(link);
+      feedback("✅ Link copiado! É só colar e enviar.");
+    } catch (e) {
+      input.focus(); input.select();
+      let ok = false;
+      try { ok = document.execCommand("copy"); } catch (err) {}
+      feedback(ok ? "✅ Link copiado! É só colar e enviar."
+                  : "Selecione o link acima e copie manualmente.");
+    }
+  });
+  const nativeBtn = $("#btn-native-share");
+  if (nativeBtn) nativeBtn.addEventListener("click", async () => {
+    try {
+      await navigator.share({ title: "Biblioteca de Filmes — minhas marcações",
+        text: "Minhas marcações da Biblioteca de Filmes 🎬", url: link });
+    } catch (e) { /* usuário cancelou */ }
+  });
+  $("#btn-export").addEventListener("click", exportJson);
+  const fileInput = $("#import-file");
+  $("#btn-import").addEventListener("click", () => fileInput.click());
+  fileInput.addEventListener("change", () => {
+    const file = fileInput.files && fileInput.files[0];
+    if (!file) return;
+    const done = (text) => {
+      try { openImportConfirm(sanitizePayload(JSON.parse(text))); }
+      catch (e) { alert("Não consegui ler esse arquivo. Ele precisa ser o JSON exportado da Biblioteca de Filmes."); }
+    };
+    if (file.text) file.text().then(done).catch(() => alert("Não consegui ler o arquivo."));
+    else {
+      const reader = new FileReader();
+      reader.onload = () => done(String(reader.result || ""));
+      reader.onerror = () => alert("Não consegui ler o arquivo.");
+      reader.readAsText(file);
+    }
+  });
+}
+function exportJson(){
+  const text = JSON.stringify(buildSharePayload(), null, 2);
+  const blob = new Blob([text], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "biblioteca-de-filmes-marcacoes.json";
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+function openImportConfirm(payload){
+  const counts = payloadCounts(payload);
+  openSheet(
+    '<button class="close" type="button" data-close aria-label="Fechar">✕</button>' +
+    "<h2>📥 Marcações compartilhadas</h2>" +
+    "<p>Você recebeu marcações compartilhadas: <b>" + counts.marked +
+      " filme(s) marcado(s)</b> e <b>" + counts.manual + " filme(s) manual(is)</b>. Importar?</p>" +
+    '<p class="form-note"><b>Mesclar</b> mantém as suas e as recebidas (em conflito, vale a recebida). ' +
+      "<b>Substituir</b> apaga as suas marcações e filmes manuais atuais e fica só com as recebidas.</p>" +
+    '<div class="actions">' +
+      '<button type="button" class="primary" id="btn-merge">Mesclar com as minhas</button>' +
+    "</div>" +
+    '<div class="actions">' +
+      '<button type="button" class="danger" id="btn-replace">Substituir as minhas</button>' +
+      '<button type="button" id="btn-ignore">Ignorar</button>' +
+    "</div>"
+  );
+  const finish = (mode) => {
+    if (mode) applyPayload(payload, mode);
+    clearHash();
+    closeSheet();
+    if (mode) alert("✅ Marcações importadas!");
+  };
+  $("#btn-merge").addEventListener("click", () => finish("merge"));
+  $("#btn-replace").addEventListener("click", () => {
+    if (confirm("Substituir apaga suas marcações e filmes manuais atuais. Continuar?"))
+      finish("replace");
+  });
+  $("#btn-ignore").addEventListener("click", () => finish(null));
+}
+function checkSharedHash(){
+  const match = /(?:^#|&)dados=([A-Za-z0-9_-]+)/.exec(location.hash || "");
+  if (!match) return;
+  let payload;
+  try { payload = decodePayload(match[1]); }
+  catch (e) {
+    clearHash();
+    alert("Esse link de marcações parece incompleto ou inválido. Peça para enviarem de novo (ou o arquivo JSON exportado).");
+    return;
+  }
+  const counts = payloadCounts(payload);
+  if (!counts.marked && !counts.manual){ clearHash(); return; }
+  openImportConfirm(payload);
+}
+
 /* ---------- eventos ---------- */
 Object.values(els).forEach(el => el.addEventListener("input", render));
 els.ordem.addEventListener("change", render);
@@ -728,6 +987,8 @@ $("#btn-fechar-filtros").addEventListener("click", () => setFiltersOpen(false));
 $("#btn-aplicar-filtros").addEventListener("click", () => setFiltersOpen(false));
 $("#btn-sortear").addEventListener("click", sortear);
 $("#btn-add").addEventListener("click", () => openManualForm(null));
+$("#btn-compartilhar").addEventListener("click", openShare);
+window.addEventListener("hashchange", checkSharedHash);
 
 document.addEventListener("click", (e) => {
   const editBtn = e.target.closest("[data-edit-manual]");
@@ -775,6 +1036,7 @@ $("#grid").addEventListener("keydown", (e) => {
 });
 
 render();
+checkSharedHash();
 </script>
 </body>
 </html>
