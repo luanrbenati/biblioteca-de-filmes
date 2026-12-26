@@ -125,6 +125,8 @@ button:hover{border-color:var(--accent)}
 button.primary{background:linear-gradient(135deg,var(--accent2),#ff8a5c);border:none;
   color:#22101a;font-weight:700}
 button.ghost{background:transparent;color:var(--muted)}
+button.danger{color:#ffb3c0;border-color:#7a2f42}
+button.add{background:linear-gradient(135deg,#57d9a3,#2fae7d);border:none;color:#0c241a;font-weight:700}
 .results-line{color:var(--muted);font-size:.92rem;margin:10px 2px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px}
 .card{background:linear-gradient(165deg,var(--card2),var(--card));border:1px solid var(--line);
@@ -142,6 +144,7 @@ button.ghost{background:transparent;color:var(--muted)}
 .badge.salvos{color:#a9e6ff;border-color:#24556b}
 .badge.both{color:#ffc4d1;border-color:#7a2f42}
 .badge.where{color:var(--text)}
+.badge.manual{color:#b7f0d4;border-color:#256b4a}
 .card .spacer{flex:1}
 .status-row{display:flex;gap:6px}
 .status-row button{flex:1;padding:7px 4px;font-size:.82rem;border-radius:8px;color:var(--muted)}
@@ -174,6 +177,9 @@ footer{color:var(--muted);text-align:center;font-size:.85rem;margin-top:36px}
 .sheet h2{margin:0 40px 4px 0;font-size:1.5rem;line-height:1.2}
 .sheet .close{position:sticky;float:right;border-radius:999px;width:38px;height:38px;padding:0}
 .sheet textarea{width:100%;min-height:76px;resize:vertical}
+.sheet input{width:100%;background:var(--bg2);border:1px solid var(--line);border-radius:10px;padding:10px 12px;outline:none}
+.sheet input:focus{border-color:var(--accent)}
+.sheet .form-note{color:var(--muted);font-size:.88rem;margin:10px 0 0}
 .sheet label{display:block;margin:16px 0 6px;color:var(--muted);font-size:.9rem}
 .sheet .links{margin:8px 0;padding-left:18px}
 .roll-title{font-size:1.6rem;text-align:center;margin:18px 0 4px;min-height:2.2em;
@@ -198,6 +204,7 @@ footer{color:var(--muted);text-align:center;font-size:.85rem;margin-top:36px}
   <div class="controls">
     <div class="row">
       <input type="search" id="q" placeholder="Buscar por título, gênero, onde assistir, autor…" aria-label="Buscar filmes">
+      <button class="add" id="btn-add" type="button">＋ Adicionar filme</button>
       <button class="primary" id="btn-sortear" type="button">🎲 Sortear um filme</button>
     </div>
     <div class="row" style="margin-top:8px">
@@ -206,6 +213,7 @@ footer{color:var(--muted);text-align:center;font-size:.85rem;margin-top:36px}
         <option value="chat">💬 Indicados pela Marcelle</option>
         <option value="salvos">🔖 Dos salvos</option>
         <option value="ambos">💬🔖 Nos dois lugares</option>
+        <option value="manual">✏️ Manuais</option>
       </select>
       <select id="f-genero" aria-label="Filtrar por gênero"><option value="">Todos os gêneros</option></select>
       <select id="f-onde" aria-label="Filtrar por onde assistir"><option value="">Onde assistir: tudo</option></select>
@@ -231,7 +239,7 @@ footer{color:var(--muted);text-align:center;font-size:.85rem;margin-top:36px}
   <section class="review" id="review"></section>
 
   <footer>
-    Status, estrelas e anotações ficam salvos só neste navegador (localStorage) — não sincronizam entre aparelhos ou pessoas.
+    Filmes adicionados manualmente, status, estrelas e anotações ficam salvos só neste navegador (localStorage) — não sincronizam entre aparelhos ou pessoas.
   </footer>
 </div>
 
@@ -242,8 +250,18 @@ footer{color:var(--muted);text-align:center;font-size:.85rem;margin-top:36px}
 <script>
 "use strict";
 const DATA = __DATA_JSON__;
-const MOVIES = DATA.movies;
+const BASE_MOVIES = DATA.movies;
 const LS_KEY = "biblioteca-filmes-v1";
+const LS_MANUAL_KEY = "biblioteca-filmes:manual";
+let manualMovies = [];
+try { manualMovies = JSON.parse(localStorage.getItem(LS_MANUAL_KEY) || "[]") || []; } catch (e) { manualMovies = []; }
+if (!Array.isArray(manualMovies)) manualMovies = [];
+let MOVIES = BASE_MOVIES.concat(manualMovies);
+function saveManual(){
+  try { localStorage.setItem(LS_MANUAL_KEY, JSON.stringify(manualMovies)); } catch (e) {}
+  MOVIES = BASE_MOVIES.concat(manualMovies);
+}
+function isManual(m){ return (m.sources || []).includes("manual"); }
 
 /* ---------- estado pessoal (localStorage) ---------- */
 let state = {};
@@ -293,6 +311,7 @@ function whereCats(where){
   return cats;
 }
 function sourceBadge(m){
+  if (isManual(m)) return '<span class="badge manual">✏️ Manual</span>';
   const chat = m.sources.includes("chat"), salvos = m.sources.includes("salvos");
   if (chat && salvos) return '<span class="badge both">💬🔖 Marcelle + Salvos</span>';
   if (chat) return '<span class="badge chat">💬 Marcelle no chat</span>';
@@ -313,7 +332,9 @@ function iconFor(m){
 const els = { q:$("#q"), fonte:$("#f-fonte"), genero:$("#f-genero"),
               onde:$("#f-onde"), status:$("#f-status"), ordem:$("#f-ordem") };
 
-(function fillFilterOptions(){
+function fillFilterOptions(){
+  const prevGenero = els.genero.value, prevOnde = els.onde.value;
+  els.genero.length = 1; els.onde.length = 1;
   const genres = new Map(), wheres = new Map();
   MOVIES.forEach(m => {
     genreTokens(m.genre).forEach(g => genres.set(g, (genres.get(g)||0)+1));
@@ -329,7 +350,9 @@ const els = { q:$("#q"), fonte:$("#f-fonte"), genero:$("#f-genero"),
     o.value = c; o.textContent = c + " (" + wheres.get(c) + ")";
     els.onde.appendChild(o);
   });
-})();
+  els.genero.value = prevGenero; els.onde.value = prevOnde;
+}
+fillFilterOptions();
 
 function matches(m){
   const q = norm(els.q.value.trim());
@@ -342,6 +365,7 @@ function matches(m){
   if (f === "chat" && !m.sources.includes("chat")) return false;
   if (f === "salvos" && !m.sources.includes("salvos")) return false;
   if (f === "ambos" && !(m.sources.includes("chat") && m.sources.includes("salvos"))) return false;
+  if (f === "manual" && !isManual(m)) return false;
   if (els.genero.value && !genreTokens(m.genre).includes(els.genero.value)) return false;
   if (els.onde.value && !whereCats(m.where_to_watch).includes(els.onde.value)) return false;
   const st = myState(m.id).status || "none";
@@ -403,7 +427,8 @@ function cardHtml(m){
     "</div>" +
     (m.instagram_url
       ? '<a class="ig-link" href="' + esc(m.instagram_url) +
-        '" target="_blank" rel="noopener noreferrer">Ver no Instagram ↗</a>'
+        '" target="_blank" rel="noopener noreferrer">' +
+        (isManual(m) ? "Abrir link ↗" : "Ver no Instagram ↗") + "</a>"
       : "") +
   "</article>";
 }
@@ -449,7 +474,8 @@ function openDetail(id){
       dates.map(fmtDate).map(esc).join(", ") + "</p>" : "") +
     (links.length ? '<ul class="links">' + links.map((u,i) =>
       '<li><a href="' + esc(u) + '" target="_blank" rel="noopener noreferrer">' +
-      "Ver no Instagram" + (links.length > 1 ? " (" + (i+1) + ")" : "") + " ↗</a></li>"
+      (isManual(m) ? "Abrir link" : "Ver no Instagram") +
+      (links.length > 1 ? " (" + (i+1) + ")" : "") + " ↗</a></li>"
     ).join("") + "</ul>" : "") +
     "<label>Status</label>" +
     '<div class="status-row">' +
@@ -462,8 +488,101 @@ function openDetail(id){
     '<label for="note-box">Sua anotação</label>' +
     '<textarea id="note-box" data-note="' + esc(m.id) +
       '" placeholder="Ex.: assistir com a Marcelle no sábado…">' +
-      esc(st.note || "") + "</textarea>"
+      esc(st.note || "") + "</textarea>" +
+    (isManual(m)
+      ? '<div class="actions">' +
+          '<button type="button" data-edit-manual="' + esc(m.id) + '">✏️ Editar filme</button>' +
+          '<button type="button" class="danger" data-delete-manual="' + esc(m.id) + '">🗑️ Excluir filme</button>' +
+        "</div>" +
+        '<p class="form-note">Filme adicionado manualmente: fica salvo só neste navegador, sem sincronizar.</p>'
+      : "")
   );
+}
+
+/* ---------- adicionar / editar filme manual ---------- */
+function openManualForm(existing){
+  const m = existing || {};
+  openSheet(
+    '<button class="close" type="button" data-close aria-label="Fechar">✕</button>' +
+    "<h2>" + (existing ? "✏️ Editar filme" : "＋ Adicionar filme") + "</h2>" +
+    '<p class="form-note">Filmes manuais ficam salvos só neste navegador (localStorage), sem sincronizar entre aparelhos ou pessoas.</p>' +
+    '<label for="mf-title">Título *</label>' +
+    '<input id="mf-title" type="text" required placeholder="Ex.: Duna: Parte Dois" value="' + esc(m.title || "") + '">' +
+    '<label for="mf-year">Ano</label>' +
+    '<input id="mf-year" type="number" inputmode="numeric" min="1888" max="2100" placeholder="Ex.: 2024" value="' + esc(m.year || "") + '">' +
+    '<label for="mf-genre">Gênero</label>' +
+    '<input id="mf-genre" type="text" placeholder="Ex.: ficção científica" value="' + esc(m.genre || "") + '">' +
+    '<label for="mf-where">Onde assistir</label>' +
+    '<input id="mf-where" type="text" placeholder="Ex.: Netflix, Prime Video, cinemas…" value="' + esc(m.where_to_watch || "") + '">' +
+    '<label for="mf-link">Link (opcional)</label>' +
+    '<input id="mf-link" type="url" placeholder="https://…" value="' + esc(m.instagram_url || "") + '">' +
+    '<label for="mf-notes">Anotação (opcional)</label>' +
+    '<textarea id="mf-notes" placeholder="Ex.: indicação do fulano, assistir no sábado…">' + esc(m.notes || "") + "</textarea>" +
+    '<div class="actions">' +
+      '<button type="button" class="primary" id="mf-save">' + (existing ? "Salvar alterações" : "Adicionar filme") + "</button>" +
+      '<button type="button" data-close>Cancelar</button>' +
+    "</div>" +
+    (existing
+      ? '<div class="actions"><button type="button" class="danger" data-delete-manual="' + esc(m.id) + '">🗑️ Excluir filme</button></div>'
+      : "")
+  );
+  const titleEl = $("#mf-title");
+  if (titleEl) titleEl.focus();
+  $("#mf-save").addEventListener("click", () => saveManualForm(existing));
+}
+function saveManualForm(existing){
+  const title = $("#mf-title").value.trim();
+  if (!title){ alert("Informe o título do filme."); $("#mf-title").focus(); return; }
+  const yearRaw = $("#mf-year").value.trim();
+  let year = null;
+  if (yearRaw){
+    year = Number(yearRaw);
+    if (!Number.isInteger(year) || year < 1888 || year > 2100){
+      alert("Informe um ano válido (1888–2100) ou deixe em branco."); return;
+    }
+  }
+  let link = $("#mf-link").value.trim();
+  if (link && !/^https?:\/\//i.test(link)) link = "https://" + link;
+  const duplicate = MOVIES.find(x => norm(x.title) === norm(title) &&
+                                     (!existing || x.id !== existing.id));
+  if (duplicate && !confirm('Já existe um filme chamado "' + duplicate.title +
+      '" na biblioteca. Adicionar mesmo assim?')) return;
+  const fields = {
+    title: title, title_confidence: "alta", year: year,
+    genre: $("#mf-genre").value.trim() || null,
+    where_to_watch: $("#mf-where").value.trim() || null,
+    instagram_url: link || null,
+    instagram_urls: link ? [link] : [],
+    author_username: null, author_usernames: [],
+    notes: $("#mf-notes").value.trim() || null,
+    sources: ["manual"],
+  };
+  if (existing){
+    const idx = manualMovies.findIndex(x => x.id === existing.id);
+    if (idx >= 0) manualMovies[idx] = Object.assign({}, existing, fields);
+  } else {
+    const now = new Date().toISOString();
+    manualMovies.push(Object.assign({
+      id: "manual-" + Date.now().toString(36) + "-" +
+          Math.random().toString(36).slice(2, 8),
+      date: now, dates: [now],
+    }, fields));
+  }
+  saveManual();
+  fillFilterOptions();
+  closeSheet();
+  render();
+}
+function deleteManual(id){
+  const m = manualMovies.find(x => x.id === id);
+  if (!m) return;
+  if (!confirm('Excluir "' + m.title + '" da biblioteca? Isso apaga o filme manual deste navegador.')) return;
+  manualMovies = manualMovies.filter(x => x.id !== id);
+  delete state[id]; saveState();
+  saveManual();
+  fillFilterOptions();
+  closeSheet();
+  render();
 }
 
 /* ---------- sorteio ---------- */
@@ -530,8 +649,17 @@ $("#btn-limpar").addEventListener("click", () => {
   render();
 });
 $("#btn-sortear").addEventListener("click", sortear);
+$("#btn-add").addEventListener("click", () => openManualForm(null));
 
 document.addEventListener("click", (e) => {
+  const editBtn = e.target.closest("[data-edit-manual]");
+  if (editBtn){
+    const m = manualMovies.find(x => x.id === editBtn.dataset.editManual);
+    if (m) openManualForm(m);
+    return;
+  }
+  const deleteBtn = e.target.closest("[data-delete-manual]");
+  if (deleteBtn){ deleteManual(deleteBtn.dataset.deleteManual); return; }
   const close = e.target.closest("[data-close]");
   if (close){ closeSheet(); return; }
   const statusBtn = e.target.closest("[data-status]");

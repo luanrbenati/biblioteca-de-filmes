@@ -5,7 +5,8 @@ Uma biblioteca interativa com **101 filmes**: as indicações que a Marcelle man
 ## O que dá pra fazer
 
 - **Buscar** por título, gênero, onde assistir ou autor do post
-- **Filtrar** por fonte (💬 Marcelle no chat / 🔖 salvos / ambos), gênero, onde assistir e status
+- **Filtrar** por fonte (💬 Marcelle no chat / 🔖 salvos / ambos / ✏️ manuais), gênero, onde assistir e status
+- **＋ Adicionar filme** manualmente (título, ano, gênero, onde assistir, link e anotação), com edição e exclusão — filmes manuais ganham o selo **✏️ Manual** e participam de busca, filtros, contadores e sorteio
 - **Ordenar** por mais recentes, título A–Z ou ano
 - Marcar **🍿 Quero assistir** / **✅ Já assisti**, avaliar com **estrelas** e deixar **anotações**
 - **🎲 Sortear um filme** entre os não assistidos (respeitando os filtros ativos) — pra decidir a noite de cinema sem discussão
@@ -28,10 +29,10 @@ O site inteiro é o `index.html` (HTML + CSS + JS inline, dados embutidos). O `b
 - A página **não contém nenhuma mensagem privada** nem legendas copiadas: só títulos de filmes, ano/gênero/onde assistir quando constavam do post, autores dos posts, datas, links do Instagram e resumos curtos.
 - Mesmo assim, é uma lista que nasceu de uma conversa privada do casal — vale combinar com a Marcelle antes de deixar pública. 💛
 
-## Status, estrelas e anotações
+## Filmes manuais, status, estrelas e anotações
 
-Suas marcações ("quero assistir" / "já assisti"), avaliações e anotações ficam salvas **apenas no `localStorage` do navegador** onde você usa o site. Isso significa que:
+Os filmes que você adiciona pelo botão **＋ Adicionar filme**, assim como suas marcações ("quero assistir" / "já assisti"), avaliações e anotações, ficam salvos **apenas no `localStorage` do navegador** onde você usa o site. Isso significa que:
 
 - Elas **não sincronizam** entre aparelhos (celular × computador) nem entre pessoas (você × Marcelle) — cada navegador tem a sua própria cópia.
-- Limpar os dados do navegador apaga as marcações.
-- Ninguém mais vê suas anotações, mesmo com o site público — elas nunca saem do seu aparelho.
+- Limpar os dados do navegador apaga as marcações **e os filmes adicionados manualmente**.
+- Ninguém mais vê seus filmes manuais nem suas anotações, mesmo com o site público — eles nunca saem do seu aparelho. Ou seja: um filme que você adicionar no seu celular **não aparece** no aparelho da Marcelle (e vice-versa).
