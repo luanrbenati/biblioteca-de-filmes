@@ -109,12 +109,25 @@ header.hero{text-align:center;padding:28px 8px 10px}
   padding:7px 16px;font-size:.92rem;color:var(--muted)}
 .counter b{color:var(--text);font-size:1.05rem}
 .counter.want b{color:var(--accent)} .counter.seen b{color:var(--ok)}
-.controls{position:sticky;top:0;z-index:20;background:rgba(13,11,18,.92);
-  backdrop-filter:blur(8px);border:1px solid var(--line);border-radius:var(--radius);
-  padding:12px;margin:16px 0 8px}
-.controls .row{display:flex;gap:8px;flex-wrap:wrap}
-.controls input[type=search]{flex:1 1 220px}
-.controls select{flex:1 1 130px}
+".controls{background:rgba(23,19,31,.72);border:1px solid var(--line);
+  border-radius:var(--radius);padding:10px;margin:14px 0 8px}
+.controls .row{display:flex;gap:8px}
+.controls input[type=search]{flex:1 1 auto;min-width:0;width:100%}
+.controls .actions-row{margin-top:8px}
+.controls .actions-row button{flex:1 1 0;min-width:0;padding:10px 6px;white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis}
+button.filters-btn{font-weight:700}
+button.filters-btn.has-active{border-color:var(--accent);color:var(--accent)}
+.filters-panel{display:none;margin-top:10px;border-top:1px solid var(--line);padding-top:12px}
+.filters-panel.open{display:block}
+.filters-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
+.filters-head h2{font-size:1rem;margin:0}
+.filters-head button{padding:6px 12px}
+.filters-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}
+.filters-grid label{display:block;color:var(--muted);font-size:.85rem;margin:0 0 5px}
+.filters-grid select{width:100%;min-height:44px}
+.filters-foot{display:flex;gap:8px;margin-top:12px}
+.filters-foot button{flex:1}
 input,select,textarea,button{font:inherit;color:var(--text)}
 input[type=search],select,textarea{background:var(--bg2);border:1px solid var(--line);
   border-radius:10px;padding:10px 12px;outline:none}
@@ -188,6 +201,14 @@ footer{color:var(--muted);text-align:center;font-size:.85rem;margin-top:36px}
 .sheet .actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:18px}
 .sheet .actions button{flex:1}
 @media(max-width:560px){.grid{grid-template-columns:1fr 1fr;gap:10px}
+  .wrap{padding:12px 12px 48px}
+  header.hero{padding:14px 4px 4px}
+  .hero h1{font-size:1.9rem}
+  .hero p.sub{font-size:.92rem}
+  .counters{gap:6px;margin:12px 0 2px}
+  .counter{padding:5px 11px;font-size:.82rem}
+  .controls{padding:8px;margin:10px 0 6px}
+  .filters-grid{grid-template-columns:1fr}
   .card{padding:12px}.card .poster{height:52px;font-size:1.5rem}}
 @media(max-width:380px){.grid{grid-template-columns:1fr}}
 </style>
@@ -203,32 +224,59 @@ footer{color:var(--muted);text-align:center;font-size:.85rem;margin-top:36px}
 
   <div class="controls">
     <div class="row">
-      <input type="search" id="q" placeholder="Buscar por título, gênero, onde assistir, autor…" aria-label="Buscar filmes">
-      <button class="add" id="btn-add" type="button">＋ Adicionar filme</button>
-      <button class="primary" id="btn-sortear" type="button">🎲 Sortear um filme</button>
+      <input type="search" id="q" placeholder="Buscar filme, gênero, onde assistir…" aria-label="Buscar filmes">
     </div>
-    <div class="row" style="margin-top:8px">
-      <select id="f-fonte" aria-label="Filtrar por fonte">
-        <option value="">Todas as fontes</option>
-        <option value="chat">💬 Indicados pela Marcelle</option>
-        <option value="salvos">🔖 Dos salvos</option>
-        <option value="ambos">💬🔖 Nos dois lugares</option>
-        <option value="manual">✏️ Manuais</option>
-      </select>
-      <select id="f-genero" aria-label="Filtrar por gênero"><option value="">Todos os gêneros</option></select>
-      <select id="f-onde" aria-label="Filtrar por onde assistir"><option value="">Onde assistir: tudo</option></select>
-      <select id="f-status" aria-label="Filtrar por status">
-        <option value="">Qualquer status</option>
-        <option value="want">🍿 Quero assistir</option>
-        <option value="seen">✅ Já assisti</option>
-        <option value="none">Sem status</option>
-      </select>
-      <select id="f-ordem" aria-label="Ordenar">
-        <option value="recentes">Mais recentes</option>
-        <option value="az">Título A–Z</option>
-        <option value="ano">Ano (mais novo)</option>
-      </select>
-      <button class="ghost" id="btn-limpar" type="button">Limpar filtros</button>
+    <div class="row actions-row">
+      <button class="filters-btn" id="btn-filtros" type="button" aria-expanded="false" aria-controls="filters-panel">⚙️ Filtros</button>
+      <button class="add" id="btn-add" type="button" aria-label="Adicionar filme">＋ Adicionar</button>
+      <button class="primary" id="btn-sortear" type="button" aria-label="Sortear um filme">🎲 Sortear</button>
+    </div>
+    <div class="filters-panel" id="filters-panel" hidden>
+      <div class="filters-head">
+        <h2>⚙️ Filtros</h2>
+        <button class="ghost" id="btn-fechar-filtros" type="button">Fechar ✕</button>
+      </div>
+      <div class="filters-grid">
+        <div>
+          <label for="f-fonte">Fonte</label>
+          <select id="f-fonte" aria-label="Filtrar por fonte">
+            <option value="">Todas as fontes</option>
+            <option value="chat">💬 Indicados pela Marcelle</option>
+            <option value="salvos">🔖 Dos salvos</option>
+            <option value="ambos">💬🔖 Nos dois lugares</option>
+            <option value="manual">✏️ Manuais</option>
+          </select>
+        </div>
+        <div>
+          <label for="f-genero">Gênero</label>
+          <select id="f-genero" aria-label="Filtrar por gênero"><option value="">Todos os gêneros</option></select>
+        </div>
+        <div>
+          <label for="f-onde">Onde assistir</label>
+          <select id="f-onde" aria-label="Filtrar por onde assistir"><option value="">Onde assistir: tudo</option></select>
+        </div>
+        <div>
+          <label for="f-status">Status</label>
+          <select id="f-status" aria-label="Filtrar por status">
+            <option value="">Qualquer status</option>
+            <option value="want">🍿 Quero assistir</option>
+            <option value="seen">✅ Já assisti</option>
+            <option value="none">Sem status</option>
+          </select>
+        </div>
+        <div>
+          <label for="f-ordem">Ordenação</label>
+          <select id="f-ordem" aria-label="Ordenar">
+            <option value="recentes">Mais recentes</option>
+            <option value="az">Título A–Z</option>
+            <option value="ano">Ano (mais novo)</option>
+          </select>
+        </div>
+      </div>
+      <div class="filters-foot">
+        <button class="ghost" id="btn-limpar" type="button">Limpar filtros</button>
+        <button class="primary" id="btn-aplicar-filtros" type="button">Ver resultados</button>
+      </div>
     </div>
   </div>
 
@@ -432,7 +480,31 @@ function cardHtml(m){
       : "") +
   "</article>";
 }
+function activeFilterCount(){
+  let n = 0;
+  if (els.fonte.value) n++;
+  if (els.genero.value) n++;
+  if (els.onde.value) n++;
+  if (els.status.value) n++;
+  if (els.ordem.value && els.ordem.value !== "recentes") n++;
+  return n;
+}
+function renderFilterButton(){
+  const btn = $("#btn-filtros");
+  if (!btn) return;
+  const n = activeFilterCount();
+  btn.textContent = "⚙️ Filtros" + (n ? " (" + n + ")" : "");
+  btn.classList.toggle("has-active", n > 0);
+}
+function setFiltersOpen(open){
+  const panel = $("#filters-panel"), btn = $("#btn-filtros");
+  if (!panel || !btn) return;
+  panel.hidden = !open;
+  panel.classList.toggle("open", open);
+  btn.setAttribute("aria-expanded", open ? "true" : "false");
+}
 function render(){
+  renderFilterButton();
   const list = visibleMovies();
   $("#grid").innerHTML = list.map(cardHtml).join("");
   $("#empty").hidden = list.length > 0;
@@ -648,6 +720,11 @@ $("#btn-limpar").addEventListener("click", () => {
   els.onde.value = ""; els.status.value = ""; els.ordem.value = "recentes";
   render();
 });
+$("#btn-filtros").addEventListener("click", () => {
+  setFiltersOpen($("#filters-panel").hidden);
+});
+$("#btn-fechar-filtros").addEventListener("click", () => setFiltersOpen(false));
+$("#btn-aplicar-filtros").addEventListener("click", () => setFiltersOpen(false));
 $("#btn-sortear").addEventListener("click", sortear);
 $("#btn-add").addEventListener("click", () => openManualForm(null));
 
