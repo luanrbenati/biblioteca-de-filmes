@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Gera o index.html autocontido da Biblioteca de Filmes a partir de ../movies.json.
+"""Gera o index.html da Biblioteca de Filmes a partir de ../movies.json + ../posters.json.
 
 Uso:  python3 build.py
 O site final é só o index.html (HTML+CSS+JS inline, dados embutidos).
-Nenhum recurso externo é referenciado: funciona offline e no GitHub Pages.
+As capas dos filmes são carregadas das URLs em posters.json (com fallback
+tipográfico se faltarem ou falharem); o resto funciona offline e no GitHub Pages.
 """
 import hashlib
 import json
@@ -13,16 +14,13 @@ import unicodedata
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SRC = os.path.join(HERE, "..", "movies.json")
+SRC_POSTERS = os.path.join(HERE, "..", "posters.json")
 OUT = os.path.join(HERE, "index.html")
 
 MOVIE_FIELDS = [
     "title", "title_confidence", "year", "genre", "where_to_watch",
     "instagram_url", "instagram_urls", "author_username",
-    "author_usernames", "date", "dates", "sources", "notes",
-]
-UNCERTAIN_FIELDS = [
-    "title", "title_confidence", "year", "genre", "where_to_watch",
-    "instagram_url", "author_username", "date", "notes", "reason", "sources",
+    "author_usernames", "date", "dates", "sources", "notes", "poster_url",
 ]
 
 
@@ -48,18 +46,24 @@ def main():
     with open(SRC, encoding="utf-8") as fh:
         raw = json.load(fh)
 
+    # Capas: posters.json alinhado por title+instagram_url (poster_url ou null).
+    posters = {}
+    if os.path.exists(SRC_POSTERS):
+        with open(SRC_POSTERS, encoding="utf-8") as fh:
+            for entry in json.load(fh):
+                posters[(entry.get("title"), entry.get("instagram_url"))] = \
+                    entry.get("poster_url")
+
     movies = []
     for m in raw["movies"]:
         item = pick(m, MOVIE_FIELDS)
+        item["poster_url"] = posters.get((m.get("title"), m.get("instagram_url")))
         item["id"] = stable_id(m)
         movies.append(item)
-
-    uncertain = [pick(u, UNCERTAIN_FIELDS) for u in raw.get("uncertain", [])]
 
     # Só números-resumo da cobertura entram no site (sem notas internas da extração).
     data = {
         "movies": movies,
-        "uncertain": uncertain,
         "meta": {
             "total": len(movies),
             "chat_period": "23/06/2025 a 26/12/2026",
@@ -75,7 +79,8 @@ def main():
     html = TEMPLATE.replace("__DATA_JSON__", payload)
     with open(OUT, "w", encoding="utf-8") as fh:
         fh.write(html)
-    print(f"index.html gerado: {len(movies)} filmes, {len(uncertain)} para revisar, "
+    with_poster = sum(1 for m in movies if m.get("poster_url"))
+    print(f"index.html gerado: {len(movies)} filmes, {with_poster} com capa, "
           f"{os.path.getsize(OUT)} bytes")
 
 
@@ -146,8 +151,14 @@ button.add{background:linear-gradient(135deg,#57d9a3,#2fae7d);border:none;color:
   border-radius:var(--radius);padding:16px;display:flex;flex-direction:column;gap:8px;
   cursor:pointer;transition:transform .12s ease,border-color .12s ease;text-align:left;width:100%}
 .card:hover{transform:translateY(-2px);border-color:var(--accent)}
-.card .poster{height:74px;border-radius:10px;display:flex;align-items:center;justify-content:center;
-  font-size:2rem;background:linear-gradient(135deg,#2e2150,#171126);border:1px solid var(--line)}
+.poster{position:relative;aspect-ratio:2/3;border-radius:10px;overflow:hidden;
+  background:linear-gradient(135deg,#2e2150,#171126);border:1px solid var(--line)}
+.poster .poster-fallback{position:absolute;inset:0;display:flex;flex-direction:column;gap:6px;
+  align-items:center;justify-content:center;text-align:center;padding:10px;
+  font-size:2rem;color:var(--muted)}
+.poster .poster-fallback small{font-size:.8rem;line-height:1.3}
+.poster img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.sheet .poster.detail-poster{width:min(220px,62vw);margin:4px auto 14px}
 .card h3{margin:2px 0 0;font-size:1.08rem;line-height:1.25}
 .meta{color:var(--muted);font-size:.88rem}
 .badges{display:flex;gap:6px;flex-wrap:wrap}
@@ -171,14 +182,6 @@ button.add{background:linear-gradient(135deg,#57d9a3,#2fae7d);border:none;color:
 .ig-link:hover{text-decoration:underline}
 .empty{text-align:center;color:var(--muted);padding:48px 16px;border:1px dashed var(--line);
   border-radius:var(--radius)}
-section.review{margin-top:44px;background:var(--bg2);border:1px solid var(--line);
-  border-radius:var(--radius);padding:20px}
-section.review h2{margin-top:0}
-.review ul{margin:0;padding-left:18px;color:var(--muted)}
-.review li{margin:8px 0}
-.review .t{color:var(--text)}
-.notice{margin-top:16px;color:var(--muted);font-size:.9rem;border-left:3px solid var(--accent);
-  padding:4px 0 4px 12px}
 footer{color:var(--muted);text-align:center;font-size:.85rem;margin-top:36px}
 /* Modal */
 .overlay{position:fixed;inset:0;background:rgba(5,3,10,.78);z-index:50;display:none;
@@ -209,7 +212,7 @@ footer{color:var(--muted);text-align:center;font-size:.85rem;margin-top:36px}
   .counter{padding:5px 11px;font-size:.82rem}
   .controls{padding:8px;margin:10px 0 6px}
   .filters-grid{grid-template-columns:1fr}
-  .card{padding:12px}.card .poster{height:52px;font-size:1.5rem}}
+  .card{padding:10px}.poster .poster-fallback{font-size:1.6rem}}
 @media(max-width:380px){.grid{grid-template-columns:1fr}}
 </style>
 </head>
@@ -284,9 +287,8 @@ footer{color:var(--muted);text-align:center;font-size:.85rem;margin-top:36px}
   <main class="grid" id="grid"></main>
   <div class="empty" id="empty" hidden>Nenhum filme bate com esses filtros. Tenta limpar a busca. 🍿</div>
 
-  <section class="review" id="review"></section>
-
   <footer>
+    Coleta parcial: chat lido de 23/06/2025 a 26/12/2026 e 534 de 671 salvos entregues pelo Instagram — a biblioteca pode ser atualizada com uma nova coleta.<br>
     Filmes adicionados manualmente, status, estrelas e anotações ficam salvos só neste navegador (localStorage) — não sincronizam entre aparelhos ou pessoas.
   </footer>
 </div>
@@ -376,6 +378,17 @@ function iconFor(m){
   return "🎬";
 }
 
+function posterHtml(m, extraClass){
+  const fallback = '<span class="poster-fallback" aria-hidden="true">' + iconFor(m) +
+    "<small>" + esc(m.title) + "</small></span>";
+  const img = m.poster_url
+    ? '<img src="' + esc(m.poster_url) + '" alt="Capa de ' + esc(m.title) +
+      '" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">'
+    : "";
+  return '<div class="poster' + (extraClass ? " " + extraClass : "") + '">' +
+    fallback + img + "</div>";
+}
+
 /* ---------- filtros ---------- */
 const els = { q:$("#q"), fonte:$("#f-fonte"), genero:$("#f-genero"),
               onde:$("#f-onde"), status:$("#f-status"), ordem:$("#f-ordem") };
@@ -457,7 +470,7 @@ function cardHtml(m){
   const metaBits = [m.year, m.genre, fmtDate(m.date)].filter(Boolean).join(" · ");
   return '<article class="card" data-open="' + esc(m.id) + '" tabindex="0" role="button" ' +
       'aria-label="Detalhes de ' + esc(m.title) + '">' +
-    '<div class="poster" aria-hidden="true">' + iconFor(m) + "</div>" +
+    posterHtml(m) +
     "<h3>" + esc(m.title) + "</h3>" +
     (metaBits ? '<div class="meta">' + esc(metaBits) + "</div>" : "") +
     '<div class="badges">' + sourceBadge(m) +
@@ -532,7 +545,8 @@ function openDetail(id){
     ? m.instagram_urls : (m.instagram_url ? [m.instagram_url] : []);
   openSheet(
     '<button class="close" type="button" data-close aria-label="Fechar">✕</button>' +
-    "<h2>" + iconFor(m) + " " + esc(m.title) + "</h2>" +
+    posterHtml(m, "detail-poster") +
+    "<h2>" + esc(m.title) + "</h2>" +
     '<div class="meta">' + esc([m.year, m.genre].filter(Boolean).join(" · ")) + "</div>" +
     '<div class="badges" style="margin-top:8px">' + sourceBadge(m) +
       (m.where_to_watch ? '<span class="badge where">📺 ' + esc(m.where_to_watch) + "</span>" : "") +
@@ -588,6 +602,8 @@ function openManualForm(existing){
     '<input id="mf-where" type="text" placeholder="Ex.: Netflix, Prime Video, cinemas…" value="' + esc(m.where_to_watch || "") + '">' +
     '<label for="mf-link">Link (opcional)</label>' +
     '<input id="mf-link" type="url" placeholder="https://…" value="' + esc(m.instagram_url || "") + '">' +
+    '<label for="mf-poster">URL da capa (opcional)</label>' +
+    '<input id="mf-poster" type="url" placeholder="https://…/capa.jpg" value="' + esc(m.poster_url || "") + '">' +
     '<label for="mf-notes">Anotação (opcional)</label>' +
     '<textarea id="mf-notes" placeholder="Ex.: indicação do fulano, assistir no sábado…">' + esc(m.notes || "") + "</textarea>" +
     '<div class="actions">' +
@@ -615,6 +631,8 @@ function saveManualForm(existing){
   }
   let link = $("#mf-link").value.trim();
   if (link && !/^https?:\/\//i.test(link)) link = "https://" + link;
+  let poster = $("#mf-poster").value.trim();
+  if (poster && !/^https?:\/\//i.test(poster)) poster = "https://" + poster;
   const duplicate = MOVIES.find(x => norm(x.title) === norm(title) &&
                                      (!existing || x.id !== existing.id));
   if (duplicate && !confirm('Já existe um filme chamado "' + duplicate.title +
@@ -624,6 +642,7 @@ function saveManualForm(existing){
     genre: $("#mf-genre").value.trim() || null,
     where_to_watch: $("#mf-where").value.trim() || null,
     instagram_url: link || null,
+    poster_url: poster || null,
     instagram_urls: link ? [link] : [],
     author_username: null, author_usernames: [],
     notes: $("#mf-notes").value.trim() || null,
@@ -693,24 +712,6 @@ function sortear(){
     }
   }, 90);
 }
-
-/* ---------- seção "Para revisar" + cobertura ---------- */
-(function renderReview(){
-  const items = DATA.uncertain.map(u =>
-    "<li><span class='t'>" + esc(u.title) + "</span>" +
-    (u.notes ? " — " + esc(u.notes) : "") +
-    (u.instagram_url ? ' <a href="' + esc(u.instagram_url) +
-      '" target="_blank" rel="noopener noreferrer">Ver no Instagram ↗</a>' : "") +
-    "</li>").join("");
-  $("#review").innerHTML =
-    "<h2>🔎 Para revisar (" + DATA.uncertain.length + ")</h2>" +
-    "<p class='meta'>Itens que apareceram nas fontes, mas sem título de filme identificável:</p>" +
-    "<ul>" + items + "</ul>" +
-    "<div class='notice'><b>Cobertura parcial:</b> do chat com a Marcelle foram lidas as mensagens de " +
-    esc(DATA.meta.chat_period) + " (indicações mais antigas, ou sem o texto “filme”, podem ter ficado de fora). " +
-    "Dos salvos, o Instagram entregou " + DATA.meta.saved_scanned + " de " + DATA.meta.saved_total +
-    " itens. A biblioteca pode ser atualizada depois com uma nova coleta.</div>";
-})();
 
 /* ---------- eventos ---------- */
 Object.values(els).forEach(el => el.addEventListener("input", render));

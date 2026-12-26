@@ -1,17 +1,17 @@
 # 🎬 Biblioteca de Filmes
 
-Uma biblioteca interativa com **101 filmes**: as indicações que a Marcelle mandou no chat do Instagram (a maioria acompanhada do texto "filme") junto com os filmes que estavam nos salvos. Tudo reunido num site estático de um arquivo só — sem servidor, sem dependências, funciona offline.
+Uma biblioteca interativa com **101 filmes**: as indicações que a Marcelle mandou no chat do Instagram (a maioria acompanhada do texto "filme") junto com os filmes que estavam nos salvos. Tudo reunido num site estático de um arquivo só — sem servidor e sem dependências. As **capas dos filmes** (97 dos 101) são carregadas da internet; sem conexão ou se uma capa falhar, o card mostra um visual tipográfico no lugar.
 
 ## O que dá pra fazer
 
 - **Buscar** por título, gênero, onde assistir ou autor do post
 - **Filtrar** por fonte (💬 Marcelle no chat / 🔖 salvos / ambos / ✏️ manuais), gênero, onde assistir e status
-- **＋ Adicionar filme** manualmente (título, ano, gênero, onde assistir, link e anotação), com edição e exclusão — filmes manuais ganham o selo **✏️ Manual** e participam de busca, filtros, contadores e sorteio
+- **＋ Adicionar filme** manualmente (título, ano, gênero, onde assistir, link, URL da capa e anotação), com edição e exclusão — filmes manuais ganham o selo **✏️ Manual** e participam de busca, filtros, contadores e sorteio
 - **Ordenar** por mais recentes, título A–Z ou ano
 - Marcar **🍿 Quero assistir** / **✅ Já assisti**, avaliar com **estrelas** e deixar **anotações**
 - **🎲 Sortear um filme** entre os não assistidos (respeitando os filtros ativos) — pra decidir a noite de cinema sem discussão
 - Tocar num filme pra ver detalhes, notas e o link do post original no Instagram
-- Seção **"Para revisar"** com 4 itens sem título identificável e o aviso de cobertura parcial (chat lido de 23/06/2025 a 26/12/2026; salvos: 534 de 671 itens entregues pelo Instagram)
+- **Capas nos cards e nos detalhes** (proporção de pôster 2:3), com fallback elegante quando não há capa
 
 ## Como publicar no GitHub Pages
 
@@ -21,7 +21,7 @@ Uma biblioteca interativa com **101 filmes**: as indicações que a Marcelle man
 4. Selecione a branch **`main`** e a pasta **`/ (root)`**, e clique em **Save**.
 5. Em alguns minutos o site fica no ar em `https://<seu-usuario>.github.io/<nome-do-repo>/`.
 
-O site inteiro é o `index.html` (HTML + CSS + JS inline, dados embutidos). O `build.py` é só o gerador usado para montar esse arquivo a partir dos dados coletados — ele não é necessário para o site funcionar, mas pode ficar no repositório para regenerar a página no futuro (`python3 build.py`, esperando um `movies.json` na pasta acima).
+O site inteiro é o `index.html` (HTML + CSS + JS inline, dados embutidos). O `build.py` é só o gerador usado para montar esse arquivo a partir dos dados coletados — ele não é necessário para o site funcionar, mas pode ficar no repositório para regenerar a página no futuro (`python3 build.py`, esperando `movies.json` e `posters.json` na pasta acima).
 
 ## ⚠️ Privacidade — leia antes de publicar
 
